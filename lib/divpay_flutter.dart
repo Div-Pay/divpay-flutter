@@ -37,6 +37,15 @@ export 'src/checkout_result.dart'
         divPayPaidMessageType,
         divPayResultFromChannelMessage,
         divPayResultFromUri;
+export 'src/checkout_sheet.dart'
+    show
+        DivPayCheckoutSheet,
+        DivPayPresentation,
+        DivPaySheetStyle,
+        divPayCheckSheetHeightFactor,
+        divPayDefaultSheetHeightFactor,
+        divPayMaxSheetHeightFactor,
+        divPayMinSheetHeightFactor;
 export 'src/checkout_urls.dart'
     show
         DivPayNavigationAction,
