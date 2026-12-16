@@ -23,7 +23,7 @@ dependencies:
   divpay_flutter:
     git:
       url: https://github.com/Div-Pay/divpay-flutter.git
-      ref: v0.2.0
+      ref: v0.3.0
 ```
 
 ## Use
@@ -61,13 +61,49 @@ it look the order up; never treat them as a payment having happened.
 `result.reportedPaid` is a convenience for `status == paid` — the name says
 *reported* on purpose; there is no `isPaid`.
 
+## Show it as a sheet
+
+By default the checkout is a full-screen page with a title bar. It can slide up
+over your own screen instead:
+
+<img src="doc/sheet.png" width="280" alt="The checkout in a sheet over an app's screen: the app is dimmed above it, with a handle at the top of the sheet">
+
+```dart
+final result = await DivPayCheckout.open(
+  context,
+  payUrl: link.payUrl,
+  returnUrl: link.returnUrl,
+  cancelUrl: link.cancelUrl,
+  presentation: DivPayPresentation.sheet,
+);
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `presentation` | `DivPayPresentation.fullScreen` | `sheet` for the sheet. The options below, except `showTitleBar`, apply to the sheet only |
+| `sheetHeightFactor` | `0.8` | Height of the sheet, as a fraction of the screen below the status bar. From 0.5 to 1.0; anything else throws `ArgumentError` |
+| `enableDragToClose` | `true` | Dragging the handle down closes the sheet. When `false` there is no handle; Back and a tap on the dimmed app still close it |
+| `sheetStyle` | white, 20 px corners | `DivPaySheetStyle(backgroundColor:, handleColor:, cornerRadius:)` |
+| `showTitleBar` | shown on the full-screen page, not in the sheet | The bar with `title` and a close button |
+
+The customer closes the sheet by dragging the handle down, tapping the dimmed
+app or going back. Each of these gives `dismissed`. Only the handle can drag the
+sheet, so scrolling the payment page never moves or closes it.
+
+The result means the same in both presentations, and the same rules decide what
+may be loaded.
+
+With `showTitleBar: false` on a full-screen page there is no close button, and
+on iOS no gesture either. Use it only when your own screen around
+`DivPayCheckoutPage` gives the customer a way out.
+
 ## What ends the page
 
 | Status | When |
 |---|---|
 | `paid` | The **main frame** starts navigating to `returnUrl` or `cancelUrl` with `status=paid` in the query, or the page posts `{"type":"payment_link_paid",…}` on the `PaymentChannel` JavaScript channel while it is still on `payUrl`'s own origin and for `payUrl`'s own link id |
 | `cancelled` | The **main frame** starts navigating to `returnUrl` or `cancelUrl` with `status=cancelled` |
-| `dismissed` | The customer pressed the close button or went back |
+| `dismissed` | The customer pressed the close button or went back, or closed the sheet by dragging its handle down or tapping the dimmed app |
 
 A matching navigation is **intercepted, not followed**: the return and cancel
 addresses are never loaded in the WebView. Matching compares scheme, host, port
@@ -153,6 +189,9 @@ finish paid, finish cancelled — per frame and per `status`),
 of a channel message). The debug-only loopback allowance is a parameter
 (`allowLoopback`, defaulting to `kDebugMode`), so release behaviour is tested
 too.
+
+The two presentations, the defaults, the title bar and every way of closing the
+sheet are widget tests, with a fake WebView in place of the platform's.
 
 ```
 flutter pub get

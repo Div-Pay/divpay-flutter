@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'checkout_result.dart';
+import 'checkout_sheet.dart';
 import 'checkout_urls.dart';
 
 /// Opens the DivPay hosted checkout page and reports how it ended.
@@ -17,8 +18,24 @@ import 'checkout_urls.dart';
 /// from your own server. Your server learns that the link was paid from the
 /// signed DivPay webhook or from a status check.
 abstract final class DivPayCheckout {
-  /// Pushes a full-screen checkout page that loads [payUrl], and completes
-  /// when the page reports an outcome or the customer closes it.
+  /// Shows the checkout page at [payUrl], and completes when the page reports
+  /// an outcome or the customer closes it.
+  ///
+  /// [presentation] is a full-screen page by default.
+  /// [DivPayPresentation.sheet] slides it up over your app instead, in a
+  /// sheet with a handle. These apply to the sheet only:
+  ///
+  /// * [sheetHeightFactor], from 0.5 to 1.0, is its height as a fraction of
+  ///   the screen below the status bar.
+  /// * [enableDragToClose] lets the customer close it by dragging the handle
+  ///   down. Only the handle listens, so scrolling the page never moves the
+  ///   sheet. When false there is no handle; Back and a tap on the dimmed app
+  ///   still close it.
+  /// * [sheetStyle] sets its colours and corner radius.
+  ///
+  /// [showTitleBar] shows the bar with [title] and a close button. Left out,
+  /// it is shown on the full-screen page and not in the sheet. Without it a
+  /// full-screen page on iOS has no way to be closed by hand.
   ///
   /// [payUrl] must be an `https` address whose host equals an entry of
   /// [allowedPayHosts] or is a subdomain of one; the default list is
@@ -47,12 +64,14 @@ abstract final class DivPayCheckout {
   /// hosts stay allowed: the card fields are iframes on the processor's
   /// domain and a bank's 3-D Secure page loads in the main frame.
   ///
-  /// Closing the page by its close button or the back gesture completes with
-  /// [DivPayCheckoutStatus.dismissed].
+  /// Closing it by hand completes with [DivPayCheckoutStatus.dismissed]: the
+  /// close button, the back button or gesture and, for the sheet, dragging
+  /// the handle down or tapping the dimmed app.
   ///
   /// Throws [ArgumentError] before anything is loaded when [payUrl] is not an
   /// allowed address, or when [returnUrl] or [cancelUrl] is not an `https`
-  /// URL (plain `http` to a loopback host is accepted in a debug build only).
+  /// URL (plain `http` to a loopback host is accepted in a debug build only),
+  /// or when [sheetHeightFactor] is out of range.
   ///
   /// **The result is untrusted.** Its status and every id in it come from the
   /// hosted page or from the address bar on the customer's device. Ask your
@@ -67,31 +86,52 @@ abstract final class DivPayCheckout {
     String? cancelUrl,
     String title = 'Payment',
     List<String> allowedPayHosts = divPayDefaultAllowedPayHosts,
+    DivPayPresentation presentation = DivPayPresentation.fullScreen,
+    double sheetHeightFactor = divPayDefaultSheetHeightFactor,
+    bool enableDragToClose = true,
+    DivPaySheetStyle sheetStyle = const DivPaySheetStyle(),
+    bool? showTitleBar,
   }) {
     final pay = divPayParsePayUrl(payUrl, allowedPayHosts: allowedPayHosts);
     final returnTarget = divPayParseTargetUrl(returnUrl, 'returnUrl');
     final cancelTarget =
         cancelUrl == null ? null : divPayParseTargetUrl(cancelUrl, 'cancelUrl');
 
-    return Navigator.of(context)
-        .push<DivPayCheckoutResult>(
+    divPayCheckSheetHeightFactor(sheetHeightFactor);
+
+    final page = DivPayCheckoutPage(
+      payUrl: pay,
+      returnUrl: returnTarget,
+      cancelUrl: cancelTarget,
+      title: title,
+      allowedPayHosts: allowedPayHosts,
+      showTitleBar:
+          showTitleBar ?? presentation == DivPayPresentation.fullScreen,
+    );
+    final closed = switch (presentation) {
+      DivPayPresentation.fullScreen =>
+        Navigator.of(context).push<DivPayCheckoutResult>(
           MaterialPageRoute<DivPayCheckoutResult>(
             fullscreenDialog: true,
-            builder: (_) => DivPayCheckoutPage(
-              payUrl: pay,
-              returnUrl: returnTarget,
-              cancelUrl: cancelTarget,
-              title: title,
-              allowedPayHosts: allowedPayHosts,
-            ),
+            builder: (_) => page,
           ),
-        )
+        ),
+      DivPayPresentation.sheet => divPayShowCheckoutSheet<DivPayCheckoutResult>(
+          context,
+          heightFactor: sheetHeightFactor,
+          enableDragToClose: enableDragToClose,
+          style: sheetStyle,
+          child: page,
+        ),
+    };
+    // Every way of closing it by hand pops without a result.
+    return closed
         .then((result) => result ?? const DivPayCheckoutResult.dismissed());
   }
 }
 
-/// The full-screen page `DivPayCheckout.open` pushes: a WebView on the hosted
-/// checkout page, with a close button.
+/// The page `DivPayCheckout.open` shows: a WebView on the hosted checkout
+/// page, under a title bar with a close button unless [showTitleBar] is false.
 ///
 /// Use `DivPayCheckout.open` instead of pushing this yourself unless you need
 /// your own route. It pops with a [DivPayCheckoutResult], or with null when
@@ -110,6 +150,7 @@ class DivPayCheckoutPage extends StatefulWidget {
     this.cancelUrl,
     this.title = 'Payment',
     this.allowedPayHosts = divPayDefaultAllowedPayHosts,
+    this.showTitleBar = true,
     super.key,
   });
 
@@ -130,6 +171,10 @@ class DivPayCheckoutPage extends StatefulWidget {
 
   /// The hosts [payUrl] may live on, as `DivPayCheckout.open` describes.
   final List<String> allowedPayHosts;
+
+  /// Whether to show the bar with [title] and a close button. Without it,
+  /// give the customer another way to close the page.
+  final bool showTitleBar;
 
   @override
   State<DivPayCheckoutPage> createState() => _DivPayCheckoutPageState();
@@ -270,12 +315,38 @@ class _DivPayCheckoutPageState extends State<DivPayCheckoutPage> {
 
   void _finish(DivPayCheckoutResult result) {
     if (_finished || !mounted) return;
+    // Closed by hand and still sliding out: popping now would close the
+    // app's own page underneath.
+    if (ModalRoute.of(context)?.isActive == false) return;
     _finished = true;
     Navigator.of(context).pop(result);
   }
 
   @override
   Widget build(BuildContext context) {
+    final body = Stack(
+      children: [
+        if (!_loadFailed)
+          WebViewWidget(controller: _controller)
+        else
+          _ErrorBody(
+            onRetry: () {
+              setState(() {
+                _loadFailed = false;
+                _loading = true;
+              });
+              _controller.loadRequest(_payUrl);
+            },
+          ),
+        if (_loading && !_loadFailed)
+          const LinearProgressIndicator(minHeight: 2),
+      ],
+    );
+    if (!widget.showTitleBar) {
+      // The title bar is what keeps the page clear of the status bar. In the
+      // sheet there is no status bar to clear and this adds nothing.
+      return Scaffold(body: SafeArea(bottom: false, child: body));
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -285,24 +356,7 @@ class _DivPayCheckoutPageState extends State<DivPayCheckoutPage> {
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
-      body: Stack(
-        children: [
-          if (!_loadFailed)
-            WebViewWidget(controller: _controller)
-          else
-            _ErrorBody(
-              onRetry: () {
-                setState(() {
-                  _loadFailed = false;
-                  _loading = true;
-                });
-                _controller.loadRequest(_payUrl);
-              },
-            ),
-          if (_loading && !_loadFailed)
-            const LinearProgressIndicator(minHeight: 2),
-        ],
-      ),
+      body: body,
     );
   }
 }

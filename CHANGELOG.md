@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+Checkout can slide up as a sheet. Existing calls look and behave as before.
+
+- `DivPayCheckout.open` gains `presentation`: `DivPayPresentation.fullScreen`
+  (the default) or `DivPayPresentation.sheet`, a sheet with rounded top corners
+  and a handle over the dimmed app.
+- For the sheet: `sheetHeightFactor` (0.5 to 1.0, default 0.8),
+  `enableDragToClose` (default true) and `sheetStyle` (background colour,
+  handle colour, corner radius).
+- Dragging the handle down, tapping the dimmed app and going back all report
+  `dismissed`. Only the handle drags the sheet; the payment page keeps its own
+  scrolling.
+- `DivPayCheckoutPage.showTitleBar` (default true) hides the title bar;
+  `DivPayCheckout.open` takes it too, and leaves it out of the sheet by default.
+- Fixed: an outcome the page reported while the checkout was already closing
+  could pop the app's own page underneath it.
+- The rules for what may be loaded and what ends the checkout are unchanged.
+
 ## 0.2.0
 
 Hardening after a security review. These are breaking changes from 0.1.0,
