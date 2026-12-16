@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+Apple Pay and Google Pay in the checkout, in both presentations.
+
+- Android: the WebView's Payment Request API is switched on where it exists
+  (Android System WebView 136 or newer), so the page can offer Google Pay. Your
+  app must declare three intents in its manifest; see "Apple Pay and Google
+  Pay" in the README. Without them, or on an older WebView, the button does not
+  appear and cards work as before.
+- iOS: nothing changes in the code. The README said Apple Pay may not appear in
+  a WebView; from iOS 16 it can.
+- A payment by wallet reports the same results as one by card.
+- Needs Flutter 3.27 or newer (was 3.22), because `webview_flutter_android`
+  4.10 does.
+
 ## 0.3.0
 
 Checkout can slide up as a sheet. Existing calls look and behave as before.

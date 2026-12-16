@@ -1,22 +1,25 @@
 name: divpay_flutter
 description: Show the DivPay hosted checkout page in a Flutter app and learn the outcome. A thin UI wrapper with no API key and no API calls.
-version: 0.3.0
+version: 0.4.0
 homepage: https://div-pay.com/developers/sdks/
 repository: https://github.com/Div-Pay/divpay-flutter
 issue_tracker: https://github.com/Div-Pay/divpay-flutter/issues
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
-  flutter: ">=3.22.0"
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
 
 dependencies:
   flutter:
     sdk: flutter
   webview_flutter: ^4.10.0
+  # For the Payment Request API, which Google Pay needs in a WebView.
+  webview_flutter_android: ^4.10.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   # The widget tests put a fake WebView behind webview_flutter.
-  webview_flutter_platform_interface: ^2.10.0
+  plugin_platform_interface: ^2.1.0
+  webview_flutter_platform_interface: ^2.14.0
