@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'checkout_result.dart';
 import 'checkout_sheet.dart';
 import 'checkout_urls.dart';
+import 'wallets.dart';
 
 /// Opens the DivPay hosted checkout page and reports how it ended.
 ///
@@ -246,8 +247,14 @@ class _DivPayCheckoutPageState extends State<DivPayCheckoutPage> {
             }
           },
         ),
-      )
-      ..loadRequest(_payUrl);
+      );
+    _load();
+  }
+
+  /// Loads the page once the WebView is ready to offer wallets on it.
+  Future<void> _load() async {
+    await divPayAllowWallets(_controller);
+    if (mounted && !_finished) await _controller.loadRequest(_payUrl);
   }
 
   /// A message from the page on `PaymentChannel`. Only a

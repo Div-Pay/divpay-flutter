@@ -23,7 +23,7 @@ dependencies:
   divpay_flutter:
     git:
       url: https://github.com/Div-Pay/divpay-flutter.git
-      ref: v0.3.0
+      ref: v0.4.0
 ```
 
 ## Use
@@ -146,19 +146,52 @@ If the page fails to load, the screen shows a short generic message with a
 "Try again" button; the platform's error text (which can contain the whole
 address) is kept out of the UI and only logged in a debug build.
 
-## Apple Pay
+## Apple Pay and Google Pay
 
-Apple Pay may not appear inside a plain WebView. An app that wants it should
-open `pay_url` in the system browser or an in-app browser tab
-(`SFSafariViewController` on iOS, Custom Tabs on Android) and make `return_url`
-an https app link (Universal Link on iOS, App Link on Android), so the customer
-lands back in the app. Card payment works in the WebView either way.
+The checkout page shows the wallet buttons itself, above the card form, in both
+presentations. A payment by wallet gives the same results as one by card. A
+button appears only where it can work; otherwise the customer sees the card form
+alone.
+
+| | Needs |
+|---|---|
+| **Apple Pay** | iOS 16 or newer, a card in Wallet, and Apple Pay on for your DivPay account |
+| **Google Pay** | Android System WebView 137 or newer, a Google account with a card, Google Pay on for your DivPay account, and the manifest entries below |
+
+On Android, add this to `android/app/src/main/AndroidManifest.xml`, inside
+`<manifest>` and outside `<application>`. Without it the WebView cannot find
+Google Pay and the button does not appear:
+
+```xml
+<queries>
+  <intent>
+    <action android:name="org.chromium.intent.action.PAY"/>
+  </intent>
+  <intent>
+    <action android:name="org.chromium.intent.action.IS_READY_TO_PAY"/>
+  </intent>
+  <intent>
+    <action android:name="org.chromium.intent.action.UPDATE_PAYMENT_DETAILS"/>
+  </intent>
+</queries>
+```
+
+If your manifest already has a `<queries>` element, put the three intents in it.
+
+- You need no Apple merchant ID of your own and no Google Pay code
+  in the app. For real payments Google also has to approve your Android app for
+  production.
+- On iOS 15 and older, WebKit turns Apple Pay off in a WebView that an app talks
+  to, as this one does. Cards work there.
+- Google Pay is never offered in an iOS WebView.
+- With a test payment link, Google Pay runs in Google's test environment and
+  moves no money.
 
 ## Platform setup (what `webview_flutter` needs)
 
 **Android**
 
-- `minSdkVersion` 21 or higher (the Flutter default is fine) and a recent
+- Flutter 3.27 or newer, `minSdkVersion` 21 or higher (the Flutter default is fine) and a recent
   `compileSdk`.
 - `android/app/src/main/AndroidManifest.xml` needs internet access:
   `<uses-permission android:name="android.permission.INTERNET" />`
@@ -200,7 +233,7 @@ flutter test
 ```
 
 Real WebView behaviour on a device (navigation interception, the JavaScript
-channel, Apple Pay availability) is not covered by these tests.
+channel, wallet availability) is not covered by these tests.
 
 One consequence of taking the frame into account: only a navigation the
 platform offers to `NavigationDelegate.onNavigationRequest` — the one place
